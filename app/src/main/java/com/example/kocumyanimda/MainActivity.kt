@@ -46,8 +46,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             KocumYanımdaTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
+                Scaffold(modifier = Modifier.fillMaxSize()) {
+                    innerPadding -> Greeting(
                         name = "Koçum yanımda",
                         modifier = Modifier.padding(innerPadding)
                     )
