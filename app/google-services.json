@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1041462781447",
+    "project_id": "kocum-yanimda-be0c8",
+    "storage_bucket": "kocum-yanimda-be0c8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1041462781447:android:e0aa6d4593ddb4cdba2ca2",
+        "android_client_info": {
+          "package_name": "com.example.kocumyanimda"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNWBPAafmpkoeUAt69B-f-o63h5djkYMQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
