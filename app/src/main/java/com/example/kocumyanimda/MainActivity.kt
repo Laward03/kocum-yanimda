@@ -1,7 +1,34 @@
 package com.example.kocumyanimda
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import coil3.compose.AsyncImage
 import android.os.Bundle
@@ -38,6 +65,8 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlin.collections.forEach
+import kotlin.collections.orEmpty
 
 
 class MainActivity : ComponentActivity() {
@@ -48,7 +77,7 @@ class MainActivity : ComponentActivity() {
             KocumYanımdaTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) {
                     innerPadding -> Greeting(
-                        name = "Koçum yanımda",
+                        name = androidx.compose.ui.res.stringResource(R.string.app_name),
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -56,7 +85,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-enum class Ekran { KARSILAMA, GIRIS, KAYIT, ANA,PROFIL, SIPARISLER, SEPET}
+enum class Ekran { KARSILAMA, GIRIS, KAYIT, ANA,PROFIL, SIPARISLER, SEPET,KULLANICILAR}
 @Composable
 fun Greeting(name: String, modifier: Modifier = Modifier) {
     val auth = remember { FirebaseAuth.getInstance() }
@@ -83,7 +112,7 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                         }
                         durum.result.aktif  -> {
                             yoneticiMi =durum.result.yonetici
-                            if (ekran !in listOf(Ekran.PROFIL, Ekran.SIPARISLER, Ekran.SEPET)) {
+                            if (ekran !in listOf(Ekran.PROFIL, Ekran.SIPARISLER, Ekran.SEPET) && !(ekran == Ekran.KULLANICILAR && yoneticiMi)) {
                                 ekran = Ekran.ANA
                             }
                         }
@@ -122,138 +151,143 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
     BackHandler(enabled = ekran == Ekran.GIRIS || ekran == Ekran.KAYIT) {
         ekran = Ekran.KARSILAMA
     }
-    BackHandler(enabled = ekran in listOf(Ekran.PROFIL, Ekran.SIPARISLER, Ekran.SEPET)) {
+    BackHandler(enabled = ekran in listOf(Ekran.PROFIL, Ekran.SIPARISLER, Ekran.SEPET, Ekran.KULLANICILAR)){
         ekran = Ekran.ANA
     }
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    val altMenuGoster = ekran in listOf(
+        Ekran.ANA, Ekran.SEPET, Ekran.SIPARISLER, Ekran.KULLANICILAR, Ekran.PROFIL
+    )
+
+    Column(modifier = modifier.fillMaxSize()) {
+        val uid = auth.currentUser?.uid
+        var bekleyenSayi by remember(uid, yoneticiMi) { mutableStateOf(0) }
+
+        if (altMenuGoster && yoneticiMi && uid != null) {
+            DisposableEffect(uid) {
+                val dinleyici = FirebaseFirestore.getInstance()
+                    .collection("siparisler")
+                    .whereEqualTo("durum", "beklemede")
+                    .addSnapshotListener { sonuc, hata ->
+                        bekleyenSayi = if (hata == null) sonuc?.size() ?: 0 else 0
+                    }
+
+                onDispose { dinleyici.remove() }
+            }
+        }
+        val girisVeyaKayit = ekran == Ekran.GIRIS || ekran == Ekran.KAYIT
+
+        if (girisVeyaKayit) {
+            IconButton(
+                onClick = { ekran = Ekran.KARSILAMA },
+                modifier = Modifier.padding(start = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Geri dön",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().then(if (girisVeyaKayit){
+                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    } else {
+                        Modifier
+                    }
+                ),
+        verticalArrangement = Arrangement.spacedBy(12.dp,
+            if (ekran == Ekran.ANA || ekran == Ekran.SIPARISLER) Alignment.Top else Alignment.CenterVertically
+        ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (ekran == Ekran.ANA) {
-            if (yoneticiMi){
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "yönetici paneli",
-                    style = MaterialTheme.typography.headlineMedium
+                    text = "Koçum Yanımda",
+                    style = MaterialTheme.typography.titleLarge
                 )
-                PaketEkle()
-                KullaniciListesi()
-                var siparisler by remember { mutableStateOf(emptyList<Pair<String, List<String>>>()) }
-                var mesaj by remember { mutableStateOf("Siparişler yükleniyor…") }
-                var secilenSiparis by remember { mutableStateOf<String?>(null) }
-
-                DisposableEffect(Unit) {
-                    val dinleyici = FirebaseFirestore.getInstance().collection("siparisler").whereEqualTo("durum", "beklemede").addSnapshotListener { sonuc, hata ->
-                            if (sonuc != null && hata == null) {
-                                siparisler = sonuc.documents.map { belge ->
-                                    val paketler = belge.get("paketIdleri") as? List<*>
-                                    belge.id to paketler?.filterIsInstance<String>().orEmpty()
-                                }
-                                mesaj = "Bekleyen sipariş: ${siparisler.size}"
-                            } else {
-                                siparisler = emptyList()
-                                mesaj = "Siparişler okunamadı: ${hata?.localizedMessage.orEmpty()}"
-                            }
-                        }
-
-                    onDispose { dinleyici.remove() }
-                }
-
-                Text(mesaj)
-
-                siparisler.forEach { (id, paketIdleri) ->
-                    Text("Sipariş ${id.takeLast(6)} · ${paketIdleri.size} paket")
-
-                    TextButton(onClick = { secilenSiparis = id }) {
-                        Text("İncele")
-                    }
-                }
-
-                secilenSiparis?.let { id ->
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { secilenSiparis = null },
-                        title = { Text("Sipariş detayları") },
-                        text = {
-                            val paketIdleri = siparisler.firstOrNull { it.first == id }?.second.orEmpty()
-
-                            Column(
-                                modifier = Modifier.verticalScroll(
-                                    androidx.compose.foundation.rememberScrollState()
-                                )
-                            ) {
-                                Text("Sipariş numarası\n$id")
-                                Text("Hizmetler", style = MaterialTheme.typography.titleMedium)
-
-                                paketIdleri.forEach { paketId ->
-                                    var paketAdi by remember(paketId) { mutableStateOf("Yükleniyor…") }
-
-                                    DisposableEffect(paketId) {
-                                        val dinleyici = FirebaseFirestore.getInstance().collection("paketler").document(paketId).addSnapshotListener { belge, hata ->
-                                                paketAdi = when {
-                                                    hata != null -> "Paket okunamadı"
-                                                    else -> belge?.getString("ad") ?: "Paket bulunamadı"
-                                                }
-                                            }
-                                        onDispose { dinleyici.remove() }
-                                    }
-
-                                    Text("• $paketAdi")
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            SiparisOnayla(id) { secilenSiparis = null }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { secilenSiparis = null }) {
-                                Text("Kapat")
-                            }
-                        }
+                IconButton(onClick = { ekran = Ekran.PROFIL }) {
+                    Icon(
+                        imageVector = Icons.Filled.AccountCircle,
+                        modifier = Modifier.size(30.dp),
+                        contentDescription = "Profilim",
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-            TextButton(onClick = { ekran = Ekran.SEPET }) {Text("Sepeti aç")}
-            TextButton(onClick = { ekran = Ekran.SIPARISLER }) {
-                Text(if (yoneticiMi) "Tüm siparişler" else "Siparişlerim")
-            }
-            AnaEkran(
-                isim = auth.currentUser?.displayName,
-                yoneticiMi = yoneticiMi,
-                profilAc = {ekran= Ekran.PROFIL},
-                cikisYap = {
-                    auth.signOut()
-                    ekran = Ekran.KARSILAMA
-                }
+            val isim = auth.currentUser?.displayName.orEmpty()
+            Text(
+                text = if (isim.isBlank()) "Hoş geldin" else "Hoş geldin, $isim",
+                style = MaterialTheme.typography.headlineSmall
             )
+
+
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HizmetListesi(yoneticiMi)
+            }
+
         }
         else if (ekran == Ekran.SEPET) {
             Text("Sepetim", style = MaterialTheme.typography.headlineMedium)
 
             androidx.compose.foundation.layout.Box(
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
             ) {
                 HizmetListesi(yoneticiMi, sepetGoster = true)
-            }
-
-            TextButton(onClick = { ekran = Ekran.ANA }) {
-                Text("Ana ekrana dön")
             }
         }
         else if (ekran == Ekran.SIPARISLER) {
             Siparislerim(yoneticiMi)
+        }else if (ekran == Ekran.KULLANICILAR && yoneticiMi) {
+            Text("Kullanıcılar", style = MaterialTheme.typography.headlineMedium)
 
-            TextButton(onClick = { ekran = Ekran.ANA }) {
-                Text("Ana ekrana dön")
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                KullaniciListesi()
             }
         }
          else if (ekran == Ekran.PROFIL) {
             val kullanici = auth.currentUser
 
-            Text("Profilim", style = MaterialTheme.typography.headlineMedium)
-            var yeniIsim by remember(kullanici?.uid) {
-                mutableStateOf(kullanici?.displayName.orEmpty())
-            }
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+                IconButton(
+                    onClick = { ekran = Ekran.ANA },
+                    modifier = Modifier.align(Alignment.TopStart)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Geri dön"
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.Filled.AccountCircle,
+                    contentDescription = "Profil",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 24.dp)
+                        .size(64.dp)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 100.dp)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Profilim", style = MaterialTheme.typography.headlineMedium)
+            var yeniIsim by remember(kullanici?.uid) { mutableStateOf(kullanici?.displayName.orEmpty()) }
             var kaydediliyor by remember { mutableStateOf(false) }
             var profilMesaji by remember { mutableStateOf("") }
 
@@ -279,7 +313,6 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                         val guncelleme = userProfileChangeRequest {
                             displayName = isim
                         }
-
                         kaydediliyor = true
                         profilMesaji = ""
 
@@ -302,14 +335,13 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
             if (profilMesaji.isNotEmpty()) {
                 Text(profilMesaji)
             }
-            Text("E-posta: ${kullanici?.email.orEmpty()}")
             var yeniEposta by remember(kullanici?.uid) {mutableStateOf("") }
             val epostaGecerli = android.util.Patterns.EMAIL_ADDRESS.matcher(yeniEposta.trim()).matches()
 
             OutlinedTextField(
                 value = yeniEposta,
                 onValueChange = {yeniEposta = it},
-                label = {Text("yeni e-posta adresi")},
+                label = { Text("Yeni e-posta adresi")},
                 singleLine = true,
                 isError = yeniEposta.isNotBlank() && !epostaGecerli
             )
@@ -410,8 +442,13 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                     }
                 )
             }
-            TextButton(onClick = { ekran = Ekran.ANA }) {
-                Text("Ana ekrana dön")
+            TextButton(onClick = {
+                auth.signOut()
+                ekran = Ekran.KARSILAMA
+            }) {
+                Text("Çıkış yap")
+            }
+                }
             }
         } else if (ekran != Ekran.KARSILAMA) {
             val kayitMi = ekran == Ekran.KAYIT
@@ -423,9 +460,16 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
             var kayitMesaji by remember { mutableStateOf("") }
             val epostaHatali = !android.util.Patterns.EMAIL_ADDRESS.matcher(eposta.trim()).matches()
             val sifreBos = sifre.isBlank()
-
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.kocum_yanimda_logo),
+                contentDescription = "Koçum Yanımda",
+                modifier = Modifier.size(88.dp),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                    MaterialTheme.colorScheme.primary
+                )
+            )
             Text(
-                text = "Giriş Yap",
+                text = baslik,
                 style = MaterialTheme.typography.headlineMedium
             )
             if (kayitMi) {
@@ -572,22 +616,96 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                     Text("şifremi unuttum")
                 }
             }
-            TextButton(onClick = { ekran = Ekran.KARSILAMA }) {
-                Text("Geri dön")
-            }
         } else {
-            TextButton(onClick = { ekran = Ekran.KAYIT }) {
-                Text("Kayıt Ol")
-            }
-            Text(
-                text = name,
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Text("Hedeflerine birlikte ulaşalım.")
+            val koyuYesil = androidx.compose.ui.graphics.Color(0xFF245944)
+            val yaziRengi = androidx.compose.ui.graphics.Color(0xFF19382B)
 
-            Button(onClick = { ekran = Ekran.GIRIS }) {
-                Text("Giriş Yap")
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val ekranYuksekligi = maxHeight
+
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.karsilama_zemini),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .heightIn(min = ekranYuksekligi)
+                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.padding(top = ekranYuksekligi * 0.08f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(
+                                R.drawable.kocum_yanimda_logo
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(160.dp),
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(koyuYesil)
+                        )
+
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = yaziRengi
+                        )
+
+                        Text(
+                            text = "Hedefine uygun koçluğu keşfet.",
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = yaziRengi
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .padding(top = 32.dp)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = { ekran = Ekran.GIRIS },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = koyuYesil,
+                                contentColor = androidx.compose.ui.graphics.Color.White
+                            )
+                        ) {
+                            Text("Giriş Yap")
+                        }
+
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { ekran = Ekran.KAYIT },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, koyuYesil)
+                        ) {
+                            Text("Kayıt Ol", color = koyuYesil)
+                        }
+                    }
+                }
             }
+        }
+        }
+
+        if (altMenuGoster) {
+            AltMenu(
+                bekleyenSayi = bekleyenSayi,
+                ekran = ekran,
+                yoneticiMi = yoneticiMi,
+                ekranAc = { ekran = it }
+            )
         }
     }
 }
@@ -633,7 +751,12 @@ private fun uyelikDurumunuGetir(uid: String): Task<UyelikDurumu> {
     }
 }
 @Composable
-private fun PaketEkle(hizmet: HizmetOzeti?= null){
+private fun PaketEkle(hizmet: HizmetOzeti? = null, tetikleyici: @Composable (() -> Unit) -> Unit = {
+    ac -> Button(onClick = ac) {
+            Text("Paket ekle")
+        }
+    }
+) {
     var formAcik by rememberSaveable {mutableStateOf(false)}
     var ad by rememberSaveable {mutableStateOf("")}
     var aciklama by rememberSaveable {mutableStateOf("")}
@@ -644,7 +767,7 @@ private fun PaketEkle(hizmet: HizmetOzeti?= null){
     var mesaj by rememberSaveable {mutableStateOf("")}
     val context = LocalContext.current
 
-    Button(onClick = {
+    val formuAc: () -> Unit = {
         ad = hizmet?.ad.orEmpty()
         aciklama = hizmet?.aciklama.orEmpty()
         fotografUrl = hizmet?.fotografUrl.orEmpty()
@@ -654,9 +777,8 @@ private fun PaketEkle(hizmet: HizmetOzeti?= null){
         kontenjan = hizmet?.kontenjan?.toString().orEmpty()
         mesaj = ""
         formAcik = true
-    }) {
-        Text(if (hizmet == null) "Paket ekle" else "Düzenle")
     }
+            tetikleyici(formuAc)
     if (!formAcik) return
 
     androidx.compose.material3.AlertDialog(
@@ -863,14 +985,16 @@ private fun HizmetListesi(yoneticiMi: Boolean, sepetGoster: Boolean = false) {
                         AsyncImage(
                             model = seciliPaket.fotografUrl,
                             contentDescription = "${seciliPaket.ad} fotoğrafı",
-                            modifier = Modifier.fillMaxWidth().height(160.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
                         )
                     }
                     Text(seciliPaket.aciklama.ifBlank { "Açıklama eklenmemiş." })
                     Text("Fiyat: $fiyatYazisi")
                     Text("Kalan kontenjan: ${seciliPaket.kontenjan}")
-                    SepeteEkle(seciliPaket)
+                    if (!yoneticiMi) {
+                        SepeteEkle(seciliPaket)
+                    }
                 }
             },
             confirmButton = {
@@ -880,7 +1004,18 @@ private fun HizmetListesi(yoneticiMi: Boolean, sepetGoster: Boolean = false) {
             }
         )
     }
-    Text("Hizmetler", style = MaterialTheme.typography.titleLarge)
+    if (yoneticiMi) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Hizmetler", style = MaterialTheme.typography.titleLarge)
+            PaketEkle()
+        }
+    } else {
+        Text("Hizmetler", style = MaterialTheme.typography.titleLarge)
+    }
 
     when {
         yukleniyor -> Text("Hizmetler yükleniyor…")
@@ -891,8 +1026,45 @@ private fun HizmetListesi(yoneticiMi: Boolean, sepetGoster: Boolean = false) {
                 java.text.NumberFormat.getCurrencyInstance(java.util.Locale("tr", "TR"))
             }
 
+            val listeDurumu = rememberLazyListState()
+            val cubukRengi = MaterialTheme.colorScheme.primary
+
+            val cubukGorunurlugu by animateFloatAsState(
+                targetValue = if (listeDurumu.isScrollInProgress) 0.5f else 0f,
+                animationSpec = tween(durationMillis = 250),
+                label = "Hizmet listesi kaydırma çubuğu"
+            )
+
             androidx.compose.foundation.lazy.LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                state = listeDurumu,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().drawWithContent {
+                    drawContent()
+
+                    val bilgi = listeDurumu.scrollIndicatorState ?: return@drawWithContent
+                    val gorunen = bilgi.viewportSize
+                    val toplam = bilgi.contentSize
+
+                    if (cubukGorunurlugu > 0f && gorunen > 0 && toplam > gorunen) {
+                        val genislik = 3.dp.toPx()
+                        val yukseklik = (size.height * gorunen / toplam)
+                            .coerceAtLeast(24.dp.toPx())
+                            .coerceAtMost(size.height)
+
+                        val ilerleme = (bilgi.scrollOffset.toFloat() / (toplam - gorunen))
+                            .coerceIn(0f, 1f)
+
+                        drawRoundRect(
+                            color = cubukRengi.copy(alpha = cubukGorunurlugu),
+                            topLeft = Offset(
+                                x = size.width - 5.dp.toPx() - genislik,
+                                y = (size.height - yukseklik) * ilerleme
+                            ),
+                            size = Size(genislik, yukseklik),
+                            cornerRadius = CornerRadius(genislik / 2)
+                        )
+                    }
+                }
             ) {
                 items(
                     count = hizmetler.size,
@@ -901,16 +1073,117 @@ private fun HizmetListesi(yoneticiMi: Boolean, sepetGoster: Boolean = false) {
                     val hizmet = hizmetler[index]
                     val fiyatTL = java.math.BigDecimal.valueOf(hizmet.fiyatKurus, 2)
 
-                    Column {
-                        Text(hizmet.ad, style = MaterialTheme.typography.titleMedium)
-                        Text("${paraBicimi.format(fiyatTL)} · Kontenjan: ${hizmet.kontenjan}")
-                        TextButton(onClick = { seciliPaketId = hizmet.id }) {
-                            Text("Detayı gör")
+                    androidx.compose.material3.Card(
+                        onClick = { seciliPaketId = hizmet.id },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        if (hizmet.fotografUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = hizmet.fotografUrl,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                            )
                         }
-                        if (yoneticiMi) {
-                            PaketEkle(hizmet)
-                            PaketSil(hizmet)
-                            SatisDurumu(hizmet)
+
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = hizmet.ad,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+
+                                if (yoneticiMi) {
+                                    var menuAcik by remember { mutableStateOf(false) }
+
+                                    PaketEkle(hizmet) { duzenle ->
+                                        PaketSil(hizmet) { sil ->
+                                            Box {
+                                                IconButton(onClick = { menuAcik = true }) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.MoreVert,
+                                                        contentDescription = "${hizmet.ad} için işlemler"
+                                                    )
+                                                }
+
+                                                DropdownMenu(
+                                                    expanded = menuAcik,
+                                                    onDismissRequest = { menuAcik = false }
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Düzenle") },
+                                                        onClick = {
+                                                            menuAcik = false
+                                                            duzenle()
+                                                        }
+                                                    )
+                                                    SatisDurumu(hizmet) { menuAcik = false }
+                                                    DropdownMenuItem(
+                                                        text = { Text("Sil") },
+                                                        onClick = {
+                                                            menuAcik = false
+                                                            sil()
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = paraBicimi.format(fiyatTL),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                                )
+
+                                Text(
+                                    text = if (hizmet.kontenjan > 0) "${hizmet.kontenjan} yer kaldı" else "Kontenjan dolu",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                if (yoneticiMi) {
+                                    androidx.compose.material3.Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                        color = if (hizmet.satista) {
+                                            androidx.compose.ui.graphics.Color(0xFFE1F1E6)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (hizmet.satista) "Satışta" else "Satışa kapalı",
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (hizmet.satista) {
+                                                androidx.compose.ui.graphics.Color(0xFF21583B)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -918,14 +1191,12 @@ private fun HizmetListesi(yoneticiMi: Boolean, sepetGoster: Boolean = false) {
         }
     }
 }@Composable
-private fun PaketSil(hizmet: HizmetOzeti) {
+private fun PaketSil(hizmet: HizmetOzeti, tetikleyici: @Composable (() -> Unit) -> Unit) {
     var onayAcik by rememberSaveable { mutableStateOf(false) }
     var siliniyor by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    TextButton(onClick = { onayAcik = true }) {
-        Text("Sil")
-    }
+    tetikleyici { onayAcik = true }
 
     if (!onayAcik) return
 
@@ -972,14 +1243,21 @@ private fun PaketSil(hizmet: HizmetOzeti) {
     )
 }
 @Composable
-private fun SatisDurumu(hizmet: HizmetOzeti) {
+private fun SatisDurumu(hizmet: HizmetOzeti, menuyuKapat: () -> Unit) {
     var guncelleniyor by remember(hizmet.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val satisaAcilacak = !hizmet.satista
 
-    Text(if (hizmet.satista) "Durum: Satışta" else "Durum: Satışa kapalı")
-
-    TextButton(
+    DropdownMenuItem(
+        text = {
+            Text(
+                when {
+                    guncelleniyor -> "Güncelleniyor…"
+                    satisaAcilacak -> "Satışa aç"
+                    else -> "Satıştan kaldır"
+                }
+            )
+        },
         enabled = !guncelleniyor && (!satisaAcilacak || hizmet.kontenjan > 0),
         onClick = {
             guncelleniyor = true
@@ -989,15 +1267,14 @@ private fun SatisDurumu(hizmet: HizmetOzeti) {
 
             db.runTransaction { islem ->
                 val kayit = islem.get(belge)
-
                 if (satisaAcilacak) {
                     val kontenjan = kayit.getLong("kontenjan") ?: 0L
                     require(kontenjan > 0) { "Paketin kontenjanı dolu." }
                 }
-
                 islem.update(belge, "satista", satisaAcilacak)
             }.addOnCompleteListener { sonuc ->
                 guncelleniyor = false
+                menuyuKapat()
 
                 val mesaj = when {
                     !sonuc.isSuccessful -> "Satış durumu güncellenemedi."
@@ -1007,9 +1284,7 @@ private fun SatisDurumu(hizmet: HizmetOzeti) {
                 Toast.makeText(context, mesaj, Toast.LENGTH_SHORT).show()
             }
         }
-    ) {
-        Text(if (satisaAcilacak) "Satışa aç" else "Satıştan kaldır")
-    }
+    )
 }
 @Composable
 private fun SepeteEkle(hizmet: HizmetOzeti) {
@@ -1018,6 +1293,7 @@ private fun SepeteEkle(hizmet: HizmetOzeti) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
     Button(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
         enabled = !ekleniyor && hizmet.satista && hizmet.kontenjan > 0,
         onClick = {
             ekleniyor = true
@@ -1264,7 +1540,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Siparislerim(
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
     val baslik = if (yoneticiMi) "Tüm siparişler" else "Siparişlerim"
     var onayliSiparisVar by remember(uid) { mutableStateOf(false) }
-
+    var secilenSiparis by rememberSaveable(uid) { mutableStateOf<String?>(null) }
+    var paketlerSipariseGore by remember(uid) { mutableStateOf(emptyMap<String, List<String>>()) }
     var satirlar by remember(uid) { mutableStateOf(emptyList<Pair<String, String>>()) }
     var mesaj by remember(uid) { mutableStateOf("Siparişler yükleniyor…") }
 
@@ -1283,16 +1560,65 @@ private fun androidx.compose.foundation.layout.ColumnScope.Siparislerim(
                 satirlar = emptyList()
                 mesaj = "Siparişler okunamadı: ${hata?.localizedMessage.orEmpty()}"
             } else {
-                satirlar = sonuc.documents.map { belge ->
+                paketlerSipariseGore = sonuc.documents.associate { belge ->
+                    val paketler = belge.get("paketIdleri") as? List<*>
+                    belge.id to paketler?.filterIsInstance<String>().orEmpty()
+                }
+                val siparisListesi = sonuc.documents.map { belge ->
                     belge.id to belge.getString("durum").orEmpty()
+                }
+                satirlar = if (yoneticiMi) {
+                    siparisListesi.sortedByDescending { (_, durum) -> durum == "beklemede" }
+                } else {
+                    siparisListesi
                 }
                 mesaj = if (satirlar.isEmpty()) "Gösterilecek sipariş yok." else ""
             }
         }
-
         onDispose { dinleyici.remove() }
     }
+    secilenSiparis?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { secilenSiparis = null },
+            title = { Text("Sipariş detayları") },
+            text = {
+                val paketIdleri = paketlerSipariseGore[id].orEmpty()
 
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        androidx.compose.foundation.rememberScrollState()
+                    )
+                ) {
+                    Text("Sipariş numarası\n$id")
+                    Text("Hizmetler", style = MaterialTheme.typography.titleMedium)
+
+                    paketIdleri.forEach { paketId ->
+                        var paketAdi by remember(paketId) { mutableStateOf("Yükleniyor…") }
+
+                        DisposableEffect(paketId) {
+                            val dinleyici = FirebaseFirestore.getInstance().collection("paketler").document(paketId).addSnapshotListener { belge, hata ->
+                                paketAdi = when {
+                                    hata != null -> "Paket okunamadı"
+                                    else -> belge?.getString("ad") ?: "Paket bulunamadı"
+                                }
+                            }
+                            onDispose { dinleyici.remove() }
+                        }
+
+                        Text("• $paketAdi")
+                    }
+                }
+            },
+            confirmButton = {
+                SiparisOnayla(id) { secilenSiparis = null }
+            },
+            dismissButton = {
+                TextButton(onClick = { secilenSiparis = null }) {
+                    Text("Kapat")
+                }
+            }
+        )
+    }
     Text(baslik, style = MaterialTheme.typography.headlineMedium)
 
     Column(
@@ -1310,7 +1636,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Siparislerim(
                 }
 
                 Text("Sipariş ${id.takeLast(6)} · $durumYazisi")
-
+                if (yoneticiMi && durum == "beklemede") {
+                    TextButton(onClick = { secilenSiparis = id }) {
+                        Text("İncele")
+                    }
+                }
                 if (!yoneticiMi && durum == "onaylandi") {
                     SeansZamaniSec(id)
                 }
@@ -1319,10 +1649,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Siparislerim(
     }
 }
 @Composable
-private fun KullaniciListesi() {var acik by remember { mutableStateOf(false) }
-
-    TextButton(onClick = { acik = true }) { Text("Kullanıcılar") }
-    if (!acik) return
+private fun KullaniciListesi() {
     val kullanicilar = remember { FirebaseFirestore.getInstance().collection("kullanicilar") }
     var belgeler by remember { mutableStateOf(emptyList<com.google.firebase.firestore.DocumentSnapshot>()) }
     var mesaj by remember { mutableStateOf("Yükleniyor…") }
@@ -1340,15 +1667,13 @@ private fun KullaniciListesi() {var acik by remember { mutableStateOf(false) }
         onDispose { dinleyici.remove() }
     }
 
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { acik = false },
-        title = { Text("Kullanıcılar") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(
-                    androidx.compose.foundation.rememberScrollState()
-                )
-            ) {
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+    ) {
                 if (mesaj.isNotEmpty()) Text(mesaj)
 
                 belgeler.forEach { belge ->
@@ -1375,11 +1700,7 @@ private fun KullaniciListesi() {var acik by remember { mutableStateOf(false) }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { acik = false }) { Text("Kapat") }
-        }
-    )
+
 }
 @Composable
 private fun AvroKarsiligi(toplamTL: java.math.BigDecimal) {
@@ -1600,5 +1921,82 @@ private suspend fun takvimeSeansGonder(
         baglanti.responseCode
     } finally {
         baglanti.disconnect()
+    }
+}
+@Composable
+private fun AltMenu(
+    bekleyenSayi: Int,
+    ekran: Ekran,
+    yoneticiMi: Boolean,
+    ekranAc: (Ekran) -> Unit
+) {
+    val renkler = MaterialTheme.colorScheme
+    val sekmeRenkleri = androidx.compose.material3.NavigationBarItemDefaults.colors(
+        indicatorColor = renkler.primary,
+        selectedIconColor = renkler.onPrimary,
+        unselectedIconColor = renkler.onPrimaryContainer
+    )
+
+    androidx.compose.material3.NavigationBar(
+        containerColor = renkler.primaryContainer,
+        tonalElevation = 0.dp,
+        windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) {
+        NavigationBarItem(
+            colors = sekmeRenkleri,
+            selected = ekran == Ekran.ANA,
+            onClick = { ekranAc(Ekran.ANA) },
+            icon = {
+                Icon(Icons.Filled.Home, contentDescription = "Ana ekran")
+            }
+        )
+        if (!yoneticiMi) {
+            NavigationBarItem(
+                colors = sekmeRenkleri,
+                selected = ekran == Ekran.SEPET,
+                onClick = { ekranAc(Ekran.SEPET) },
+                icon = {
+                    Icon(Icons.Filled.ShoppingCart, contentDescription = "Sepetim")
+                }
+            )
+        }
+
+        NavigationBarItem(
+            colors = sekmeRenkleri,
+            selected = ekran == Ekran.SIPARISLER,
+            onClick = { ekranAc(Ekran.SIPARISLER) },
+            icon = {
+                androidx.compose.material3.BadgedBox(
+                    badge = {
+                        if (yoneticiMi && bekleyenSayi > 0) {
+                            androidx.compose.material3.Badge {
+                                Text(bekleyenSayi.toString())
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.List,
+                        contentDescription = when {
+                            !yoneticiMi -> "Siparişlerim"
+                            bekleyenSayi > 0 -> "Tüm siparişler, $bekleyenSayi bekleyen sipariş"
+                            else -> "Tüm siparişler"
+                        }
+                    )
+                }
+            }
+        )
+
+        if (yoneticiMi) {
+            NavigationBarItem(
+                colors = sekmeRenkleri,
+                selected = ekran == Ekran.KULLANICILAR,
+                onClick = { ekranAc(Ekran.KULLANICILAR) },
+                icon = {
+                    Icon(Icons.Filled.Person, contentDescription = "Kullanıcılar")
+                }
+            )
+
+        }
     }
 }
